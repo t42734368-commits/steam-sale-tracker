@@ -17,9 +17,9 @@ DATA = ROOT / "site/data/deals.json"
 EXTRA = ROOT / "watch.txt"
 COUNTRY = "CA"
 POPULAR = 12000    # how many best-selling games to include even when they aren't on sale
-FEATURED = 200     # most popular deals: these also get wide artwork for the top of the page
+FEATURED = 400     # most popular deals: these also get wide artwork and tall covers
 KEEP = 20000       # most games to remember in total, so price history survives
-FIELDS = ("id", "name", "pct", "was", "now", "ends", "year", "art", "wide", "h")  # the order of each saved row
+FIELDS = ("id", "name", "pct", "was", "now", "ends", "year", "art", "wide", "h", "cover")  # the order of each saved row
 
 
 def fetch(url):
@@ -114,6 +114,7 @@ def game(item, options, old, today):
     if assets.get("asset_url_format", "").startswith(f"steam/apps/{item['id']}/"):
         g["art"] = assets.get("header", "")
         g["wide"] = assets.get("library_hero") or assets.get("main_capsule") or ""
+        g["cover"] = assets.get("library_capsule_2x") or assets.get("library_capsule") or ""
 
     # Price history: a new entry only on the days the price changes.
     history = [h for h in old.get("h", []) if h[0] != today]
@@ -163,6 +164,7 @@ def main():
     for n, g in enumerate(games):
         if n >= FEATURED:
             g.pop("wide", None)
+            g.pop("cover", None)
         rows.append(json.dumps([g.get(f, 0) for f in FIELDS], ensure_ascii=False, separators=(",", ":")))
     # One game per line keeps each day's change small in the repository.
     DATA.write_text(json.dumps(out)[:-1] + ',"games":[\n' + ",\n".join(rows) + "\n]}\n", "utf-8")
