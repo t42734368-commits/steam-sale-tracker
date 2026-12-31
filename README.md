@@ -1,1 +1,28 @@
-# steam-sale-tracker
+# Steam sale tracker
+
+A deals page for Steam's 200 most popular games on sale, in Canadian dollars, with official banners, a watchlist and price history. GitHub updates the prices once a day.
+
+## Set it up
+
+1. Create a **public** repository named `steam-sale-tracker` with a `main` branch, and add these files to it.
+2. Open **Settings › Pages** and set **Source** to **GitHub Actions**.
+3. Open **Actions › Update prices and publish** and choose **Run workflow**.
+
+The site is then at `https://YOUR-NAME.github.io/steam-sale-tracker/`.
+
+## Good to know
+
+- **Track another game:** add its Steam link to `watch.txt`. The page gets its price on the update that follows.
+- **Watchlist:** it is saved in your browser, so it is private but doesn't sync between devices.
+- **Banners:** they load from Steam's servers and belong to their publishers. No artwork is stored here.
+- **If an update fails:** the site keeps the last good prices and GitHub marks the run as failed.
+- **Another country:** change `COUNTRY` and the currency check in `scripts/update.py`.
+
+## Files
+
+- `site/index.html`: the page
+- `site/data/deals.json`: prices, banner links and price history
+- `scripts/update.py`: the daily price check
+- `.github/workflows/update.yml`: the schedule
+
+This is a personal project and isn't affiliated with Valve.

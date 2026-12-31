@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steam sale tracker</title>
+<meta name="description" content="Steam games on sale, in Canadian dollars, with a watchlist and price history.">
+<link rel="preconnect" href="https://shared.fastly.steamstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d141d;--panel:#16212e;--up:#1f2e3f;--line:#2a3b4e;--ink:#eaf2f9;--soft:#9bb0c3;--blue:#67c7ff;--lime:#c6f551;--moss:#3d5a18}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:var(--bg) radial-gradient(1100px 620px at 72% -80px,#1f5583 0,#17324c 38%,transparent 100%) no-repeat;color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.band{padding-inline:max(16px,calc((100vw - 1240px)/2))}
+h1,h2,p{margin:0}h2{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 14px}
+input::placeholder{color:var(--soft)}button,select{cursor:pointer}button{transition:background .15s,border-color .15s}button:hover{background:var(--up)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+a{color:inherit;text-decoration:none}.soft{color:var(--soft);font-size:14px}
+.go{background:var(--blue);color:#06202f;border:0;font-weight:700;border-radius:10px;min-height:44px;padding:0 18px;display:inline-flex;align-items:center}.go:hover{background:#93d8ff}
+.icon{width:44px;padding:0;display:grid;place-items:center;flex:none}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+[data-w][aria-pressed=true]{color:var(--blue);border-color:var(--blue)}[data-w][aria-pressed=true] svg{fill:currentColor}
+.pb{display:inline-flex;border-radius:7px;overflow:hidden;background:#0a1119;font-variant-numeric:tabular-nums;flex:none}.pc{background:var(--moss);color:var(--lime);font-weight:800;font-size:19px;padding:0 9px;display:grid;place-items:center}
+.pr{padding:4px 10px 5px;text-align:right;line-height:1.15;display:grid;align-content:center}.pr s{color:var(--soft);font-size:13px}.pr b{font-size:16px;font-weight:700}
+/* Shown while a Steam banner loads, or if it is missing */
+.art{--a:hsl(var(--h) 75% 62%);--b:hsl(var(--h) 58% 34%);--c:hsl(calc(var(--h) + 45) 60% 13%);position:relative;overflow:hidden;background:linear-gradient(150deg,var(--b),var(--c))}
+.art::before{content:"";position:absolute;inset:0;opacity:.75}
+.p0::before{background:radial-gradient(circle at 82% 34%,var(--a) 0 11%,transparent 11.6%),radial-gradient(circle at 82% 34%,var(--a) 0,transparent 42%)}
+.p1::before{background:conic-gradient(from 196deg at 88% -12%,transparent 0 6deg,var(--a) 7deg 15deg,transparent 16deg 25deg,var(--a) 26deg 29deg,transparent 30deg 41deg,var(--a) 42deg 52deg,transparent 53deg);opacity:.42}
+.p2::before{background:linear-gradient(154deg,transparent 63%,var(--c) 63.4%),linear-gradient(207deg,transparent 56%,var(--b) 56.4%),radial-gradient(circle at 74% 40%,var(--a),transparent 48%)}
+.p3::before{background:repeating-radial-gradient(circle at 94% 100%,var(--a) 0 2px,transparent 3px 19px);opacity:.5}
+.p4::before{background:linear-gradient(116deg,transparent 57%,var(--a) 57.3% 66%,transparent 66.3% 72%,var(--a) 72.3% 75%,transparent 75.3% 84%,var(--a) 84.3%);opacity:.5}
+.art::after{content:"";position:absolute;inset:0;background:linear-gradient(80deg,#080d14d9 8%,#080d1466 58%,transparent)}
+.name{position:relative;z-index:1;display:block;font-weight:800;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance}.name small{display:block;font-weight:600;font-size:.68em;line-height:1.25;margin-top:5px;color:#d3e2ee}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.over img{z-index:1}.over img~*{visibility:hidden}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+nav{position:sticky;top:0;z-index:5;background:#0d1825d9;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid #ffffff14;display:flex;align-items:center;gap:8px 20px;padding-block:10px}
+h1{font-size:18px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#tabs{display:flex;gap:4px}#tabs button{border:0;background:none;color:var(--soft);font-weight:600;white-space:nowrap}#tabs button[aria-pressed=true]{color:var(--ink);background:#ffffff14}
+#n{background:var(--blue);color:#06202f;border-radius:9px;padding:1px 7px;font-size:13px;font-weight:800;margin-left:7px}
+#q{margin-left:auto;width:280px;background:#ffffff12;border-color:transparent}
+@media(max-width:700px){nav{flex-wrap:wrap}#tabs{margin-left:auto}#tabs button{padding:0 11px}#q{width:100%}}
+@media(max-width:480px){nav{column-gap:6px}h1{font-size:16px}#tabs{gap:0}#tabs button{padding:0 9px;font-size:15px}#n{margin-left:5px}}
+</style>
+<nav class="band">
+  <h1>Steam sale tracker</h1>
+  <div id="tabs"><button data-v="deals" aria-pressed="true">Deals</button><button data-v="watch" aria-pressed="false">Watchlist<span id="n" hidden></span></button></div>
+  <input id="q" type="search" placeholder="Search games" aria-label="Search games">
+</nav>
+
+<div id="deals">
+<style>
+#top{padding-top:26px}.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 20px;margin-bottom:14px}
+#ends:not(:empty){font-size:14px;font-weight:600;background:#ffffff14;border-radius:20px;padding:6px 14px}
+#show{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;min-height:372px}
+#hero{border-radius:16px;padding:30px;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 24px 60px #0007;min-height:330px}
+#hero img{object-position:70% 30%}#hero::after{background:linear-gradient(80deg,#080d14f2 5%,#080d1499 48%,#080d1400 85%),linear-gradient(0deg,#080d14cc,transparent 55%)}
+#hero .name{font-size:clamp(32px,4.8vw,52px);max-width:14ch;margin-bottom:auto}#hero .name small{font-size:.46em}
+#hero .meta{position:relative;z-index:1;color:#d3e2ee;margin:20px 0 12px}#hero .act{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#hero .pc{font-size:28px;padding:0 13px}#hero .pr b{font-size:20px}#hero .icon{background:#0a1119b8}
+#picks{display:grid;gap:8px;grid-auto-rows:1fr}#picks button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border-radius:12px;padding:8px 10px 8px 14px;border:1px solid #ffffff14;width:100%}
+#picks .name{font-size:15px;letter-spacing:0;flex:1 1 0}#picks span:last-child{position:relative;z-index:2;visibility:visible!important;align-self:flex-end;flex:none;color:var(--lime);background:#0a1119d9;border-radius:6px;padding:2px 7px;font-weight:800}#picks button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:860px){#show{grid-template-columns:minmax(0,1fr)}#picks{display:flex;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:2px 16px}#picks button{flex:0 0 190px;min-height:66px}#hero{padding:22px;min-height:300px}}
+</style>
+<section id="top" class="band">
+  <div class="bar"><h2>Biggest discounts</h2><p id="ends"></p></div>
+  <div id="show"><div id="hero" class="art" style="--h:205"><span class="name">Loading deals…</span></div><div id="picks" role="group" aria-label="Choose a featured deal"></div></div>
+</section>
+
+<style>
+#all{padding-block:38px 56px}#tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+#chips{display:flex;overflow-x:auto;scrollbar-width:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-right:auto;max-width:100%}
+#chips button{border:0;background:none;border-radius:9px;white-space:nowrap;flex:none;min-height:42px;color:var(--soft);font-weight:600}#chips button[aria-pressed=true]{background:var(--up);color:var(--ink)}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.d{position:relative;background:var(--panel);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:inset 0 0 0 1px #ffffff0f;transition:transform .18s,box-shadow .18s}
+.d:hover{transform:translateY(-4px);box-shadow:inset 0 0 0 1px var(--blue),0 14px 32px #0008}
+.d .art{aspect-ratio:460/215;padding:14px 58px 14px 14px;display:flex;align-items:flex-end}.d .name{font-size:18px}
+.d a::after{content:"";position:absolute;inset:0;z-index:1}.d a:focus-visible{outline:0}.d:focus-within{box-shadow:inset 0 0 0 2px var(--blue)}
+.d .icon{position:absolute;z-index:2;top:8px;right:8px;background:#0a1119b8;border-color:#ffffff24}
+.d h3{margin:0;font-size:16px;font-weight:700;line-height:1.25;padding:12px 12px 0;overflow-wrap:anywhere}
+.f{padding:10px 12px 12px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;flex:1}.f .soft{font-size:13px;line-height:1.35}
+#more{display:block;margin:24px auto 0;font-weight:700;padding:0 24px}
+@media(max-width:560px){#list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.d .art{padding:10px}.d .name{font-size:14px}.d h3{font-size:14px;padding:10px 10px 0}.f{flex-direction:column;align-items:stretch;padding:10px}.d .pb{justify-content:space-between}.d .pc{font-size:16px;padding:0 7px}.d .pr{padding-inline:7px}#tools select{flex:1}}
+</style>
+<main id="all" class="band">
+  <div class="bar"><h2>All tracked deals</h2><p id="count" class="soft" role="status"></p></div>
+  <div id="tools">
+    <div id="chips" role="group" aria-label="Price"><button data-m="0">Any price</button><button data-m="1000">Under $10</button><button data-m="2000">Under $20</button><button data-m="3000">Under $30</button><button data-m="5000">Under $50</button></div>
+    <select id="cut" aria-label="Discount"><option value="0">Any discount</option><option value="50">50% off or more</option><option value="75">75% off or more</option></select>
+    <select id="sort" aria-label="Sort by"><option value="rank">Most popular</option><option value="pct">Biggest discount</option><option value="now">Lowest price</option><option value="new">Newest release</option><option value="name">Name A to Z</option></select>
+  </div>
+  <div id="list"></div>
+  <button id="more" hidden></button>
+  <p class="soft" style="margin-top:34px;max-width:80ch"><span id="status">Loading the latest prices…</span> Prices are in Canadian dollars and update once a day, so check the store page before you buy. Banners load from Steam and belong to their publishers. This personal tracker isn't affiliated with Valve.</p>
+</main>
+</div>
+
+<style>
+#watch{padding-block:30px 56px;max-width:none}#add{display:flex;gap:10px;margin:16px 0 10px;max-width:620px}#add input{flex:1}#wlist{display:grid;gap:10px;margin-top:20px}
+.w{display:grid;grid-template-columns:200px minmax(0,1fr) auto auto auto;gap:10px 18px;align-items:center;background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff0f;padding-right:14px}
+.w .art{align-self:stretch;min-height:92px;padding:12px;display:flex;align-items:flex-end}.w .name{font-size:16px}.w .st b{display:block;color:var(--ink);font-size:16px}.w label{font-size:14px;color:var(--soft);display:flex;gap:8px;align-items:center;white-space:nowrap}.w label input{width:100px;background:#0a1119}
+.w.y{box-shadow:inset 0 0 0 1.5px var(--lime)}.hit{color:var(--lime);font-weight:700;display:block}
+#none{padding:44px 20px;text-align:center;border:1px dashed var(--line);border-radius:14px;margin-top:20px}#none p{margin:6px auto 18px;max-width:46ch}
+#toast{position:fixed;z-index:9;left:50%;bottom:22px;translate:-50% 0;width:max-content;max-width:calc(100vw - 32px);background:#eaf2f9;color:#0d141d;font-weight:600;border-radius:12px;padding:12px 18px;box-shadow:0 12px 40px #000a;display:flex;align-items:center;gap:12px}#toast:empty{display:none}#toast button{background:#0d141d;color:#fff;border:0;flex:none}
+@media(max-width:860px){.w{grid-template-columns:minmax(0,1fr) auto;padding:0 12px 12px}.w .art{grid-column:1/-1;margin-inline:-12px;min-height:76px}.w .st{align-self:center}.w label{justify-self:start}.w .icon{justify-self:end}}
+</style>
+<section id="watch" class="band" hidden>
+  <h2>Your watchlist</h2>
+  <form id="add"><input id="link" aria-label="Steam store link or app number" placeholder="Paste a Steam store link" autocomplete="off"><button class="go">Add game</button></form>
+  <p class="soft">Set a target price and the game is flagged when it drops that low. Your list is saved in this browser only.</p>
+  <div id="none"><h2>Nothing on your list yet</h2><p class="soft">Tap the bookmark on any deal, or paste a Steam store link above for a game that isn't listed.</p><button class="go" data-v="deals">Browse deals</button></div>
+  <div id="wlist"></div>
+</section>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const money=c=>'$'+(Number(c)/100).toFixed(2), url=id=>'https://store.steampowered.com/app/'+String(id).replace(/\D/g,'')+'/';
+const shortDay=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+const store={get(k){try{return localStorage.getItem('steam-'+k)}catch{}},set(k,v){try{localStorage.setItem('steam-'+k,v)}catch{}}};
+const mark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>',cross='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let data={games:[]}, watch=new Map(), pending=false, max=+store.get('max')||0, shown=40, view='deals', feat='', timer2;
+
+const onSale=()=>data.games.filter(g=>g.pct>0);
+const price=id=>data.games.find(g=>g.id===id);
+function histText(id){ // h holds [day, price] for each day the price changed
+  const g=price(id), h=g?.h||[]; if(!h.length||h[0][0]===data.date)return '';
+  const low=h.reduce((a,b)=>b[1]<a[1]?b:a), prev=h.at(-2);
+  if(prev&&h.at(-1)[0]===data.date)return `${g.now<prev[1]?'Down':'Up'} from ${money(prev[1])}`;
+  return g.now<=low[1]?`Lowest since ${shortDay(h[0][0])}`:`Was ${money(low[1])} on ${shortDay(low[0])}`;
+}
+const pic=(src,lazy=true)=>String(src||'').startsWith('https://shared.fastly.steamstatic.com/')?`<img src="${esc(src)}" alt="" decoding="async"${lazy?' loading="lazy"':''}>`:'';
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
+const art=id=>{let n=7;for(const c of String(id))n=(n*31+c.charCodeAt(0))>>>0;return `class="art over p${n%5}" style="--h:${(n>>>3)%360}"`};
+const title=s=>{const m=String(s).match(/^(.{3,}?)(?::| - )\s*(.+)$/);return `<span class="name">${m?`${esc(m[1])}<small>${esc(m[2])}</small>`:esc(s)}</span>`};
+const block=g=>`<span class="pb">${g.pct>0?`<span class="pc">-${esc(g.pct)}%</span>`:''}<span class="pr">${g.pct>0?`<s>${money(g.was)}</s>`:''}<b>${money(g.now)}</b></span></span>`;
+const save1=(id,name)=>`<button class="icon" data-w="${esc(id)}" aria-pressed="${watch.has(id)}" title="${watch.has(id)?'Stop watching':'Watch'}" aria-label="Watch ${esc(name)}">${mark}</button>`;
+
+function head(){
+  const t=data; if(!t.date)return;
+  const all=onSale(), total=Number(t.totalOnSale)||0;
+  $('status').textContent=`Tracking ${all.length}${total?' of '+total.toLocaleString('en-CA'):''} games on sale, checked ${new Date(t.checkedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\.$/,'')}.`;
+  const end=t.saleEnds*1000, left=end-Date.now(), n=Math.floor(left/864e5), h=Math.ceil(left/36e5);
+  $('ends').textContent=end&&left>0?`Most deals end in ${n>0?n+(n===1?' day':' days'):h+(h===1?' hour':' hours')}`:'';
+  const top=[...all].sort((a,b)=>b.pct-a.pct||(b.was-b.now)-(a.was-a.now)).slice(0,5); if(!top.length)return;
+  const g=top.find(g=>String(g.id)===feat)||top[0], id=String(g.id); feat=id;
+  const x=art(id).match(/class="(.+?)" style="(.+?)"/); $('hero').className=x[1].replace(' over',''); $('hero').style.cssText=x[2];
+  $('hero').innerHTML=`${pic(g.wide||g.art,false)}${title(g.name)}<p class="meta">Save ${money(g.was-g.now)}${g.year?`, released ${esc(g.year)}`:''}</p><div class="act">${block(g)}<a class="go" href="${url(id)}">View on Steam</a>${save1(id,g.name)}</div>`;
+  $('picks').innerHTML=top.map(p=>`<button ${art(p.id)} data-f="${esc(p.id)}" aria-pressed="${String(p.id)===id}" aria-label="${esc(p.name)}, ${esc(p.pct)}% off">${pic(p.art,false)}${title(p.name)}<span>-${esc(p.pct)}%</span></button>`).join('');
+}
+function list(){
+  const q=$('q').value.trim().toLowerCase(), by=$('sort').value, cut=+$('cut').value;
+  let r=onSale().filter(g=>g.name.toLowerCase().includes(q)&&(!max||g.now<max)&&g.pct>=cut);
+  if(by!=='rank')r=[...r].sort((a,b)=>by==='pct'?b.pct-a.pct||a.now-b.now:by==='now'?a.now-b.now:by==='new'?(b.year||0)-(a.year||0):a.name.localeCompare(b.name));
+  for(const b of $('chips').children)b.setAttribute('aria-pressed',+b.dataset.m===max);
+  $('top').hidden=!!q;
+  $('count').textContent=data.date?(r.length?`${r.length} ${r.length===1?'game':'games'}`:'No games match. Try a higher price or a different search.'):'';
+  $('more').hidden=r.length<=shown; $('more').textContent=`Show ${Math.min(40,r.length-shown)} more`;
+  $('list').innerHTML=r.slice(0,shown).map(g=>{const id=String(g.id);
+    return `<article class="d"><div ${art(id)} aria-hidden="true">${pic(g.art)}${title(g.name)}</div><h3><a href="${url(id)}">${esc(g.name)}</a></h3><div class="f"><span class="soft">${esc(histText(id)||'Save '+money(g.was-g.now))}${g.ends?`<br>Ends ${new Date(g.ends*1000).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`:''}</span>${block(g)}</div>${save1(id,g.name)}</article>`}).join('');
+}
+function wl(){
+  $('n').hidden=!watch.size; $('n').textContent=watch.size; $('none').hidden=!!watch.size;
+  if($('wlist').contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){pending=true;return}
+  pending=false;
+  $('wlist').innerHTML=[...watch].sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([id,w])=>{const g=price(id),t=Number(w.target)||0,hit=g&&t&&g.now<=t;
+    const st=!g?'Not tracked yet':histText(id)||(g.pct>0?'Save '+money(g.was-g.now):'Not on sale');
+    return `<div class="w${hit?' y':''}"><a href="${url(id)}" ${art(id)} aria-label="${esc(g?.name||w.name)}">${pic(g?.art)}${title(g?.name||w.name)}</a><div class="st soft"><b>${esc(g?.name||w.name)}</b>${hit?'<span class="hit">Target reached</span>':''}${esc(st)}${g?'':`. <a href="${edit}" style="color:var(--blue)">Add ${esc(id)} to watch.txt</a>`}</div>${g?block(g):'<span></span>'}<label>Target $<input id="t${esc(id)}" data-t="${esc(id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${t?(t/100).toFixed(2):''}"></label><button class="icon" data-x="${esc(id)}" title="Remove" aria-label="Remove ${esc(w.name)}">${cross}</button></div>`}).join('');
+}
+// On GitHub Pages the address gives the repository: name.github.io/repo
+const repo=location.hostname.match(/^(.+)\.github\.io$/), edit=repo?`https://github.com/${repo[1]}/${location.pathname.split('/')[1]||location.hostname}/edit/main/watch.txt`:'https://github.com';
+const draw=()=>{head();list();wl()};
+function show(v){view=v;$('deals').hidden=v!=='deals';$('watch').hidden=v!=='watch';for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+function note(s,undo){clearTimeout(timer2);$('toast').textContent=s;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=undo;$('toast').append(b)}timer2=setTimeout(()=>$('toast').textContent='',undo?9000:5000)}
+async function save(id,w){
+  w?watch.set(id,w):watch.delete(id); draw();
+  try{localStorage.setItem('steam-watch',JSON.stringify([...watch]));return true}
+  catch{note("Your browser is blocking storage, so the watchlist won't be kept.")}
+}
+async function remove(id){const w=watch.get(id);if(await save(id,null))note(`Removed ${w.name}.`,async()=>{if(await save(id,w))note(`${w.name} is back on your list.`)})}
+document.addEventListener('click',async e=>{
+  const v=e.target.closest('[data-v]'); if(v){show(v.dataset.v);scrollTo(0,0);return}
+  const f=e.target.closest('[data-f]'); if(f){feat=f.dataset.f;head();document.querySelector(`[data-f="${feat}"]`)?.focus({preventScroll:true});return}
+  const x=e.target.closest('[data-x]'); if(x)return remove(x.dataset.x);
+  const b=e.target.closest('[data-w]'); if(!b)return; const id=b.dataset.w, box=b.closest('#hero')?'#hero':'#list';
+  if(watch.has(id))await remove(id);else{const g=price(id);if(await save(id,{name:g.name,target:0,added:new Date().toISOString()}))note(`Watching ${g.name}. Set a target price in your watchlist.`)}
+  document.querySelector(`${box} [data-w="${id}"]`)?.focus({preventScroll:true});
+});
+$('wlist').addEventListener('change',async e=>{const id=e.target.dataset.t;if(!id)return;const t=Math.max(0,Math.round(parseFloat(e.target.value||0)*100))||0,w={...watch.get(id),target:t};e.target.blur();if(await save(id,w))note(t?`Target for ${w.name} set to ${money(t)}.`:`Target for ${w.name} cleared.`)});
+$('wlist').addEventListener('focusout',()=>setTimeout(()=>pending&&wl()));
+$('add').onsubmit=async e=>{e.preventDefault();const v=$('link').value.trim(),m=v.match(/store\.steampowered\.com\/app\/(\d+)(?:\/([^/?#]+))?/)||v.match(/^(\d{2,8})$/);
+  if(!m)return note('Paste a link to a game page, such as store.steampowered.com/app/1091500.');
+  const id=m[1];if(watch.has(id))return note(`${watch.get(id).name} is already on your list.`);
+  let slug='';try{slug=decodeURIComponent(m[2]||'').replace(/_/g,' ').trim()}catch{}
+  const g=price(id),name=g?.name||slug||'Steam app '+id;
+  if(await save(id,{name,target:0,added:new Date().toISOString()})){$('link').value='';note(g?`Watching ${name}.`:`Watching ${name}. Add it to watch.txt to get its price.`)}};
+$('chips').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;max=+b.dataset.m;shown=40;list();store.set('max',max)};
+$('q').addEventListener('input',()=>{shown=40;if(view!=='deals')show('deals');list()});
+for(const i of['sort','cut']){const v=store.get(i);if(v)$(i).value=v;if($(i).selectedIndex<0)$(i).selectedIndex=0;$(i).addEventListener('input',()=>{shown=40;list();store.set(i,$(i).value)})}
+$('more').onclick=()=>{shown+=40;list()};
+
+try{watch=new Map(JSON.parse(store.get('watch')||'[]'))}catch{}
+draw();
+fetch('data/deals.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{data=d;draw()})
+  .catch(()=>{$('hero').innerHTML='<span class="name">Prices didn\'t load</span><p class="meta">Check your connection and reload the page.</p>'});
+}
+</script>
+</body>
+</html>
