@@ -26,12 +26,19 @@ jobs:
         with:
           fetch-depth: 2
 
+      - name: Get the last game pages
+        uses: actions/cache/restore@v6
+        with:
+          path: site/data/info
+          key: info-${{ github.run_id }}
+          restore-keys: info-
+
       - name: Get today's prices
         id: prices
         continue-on-error: true # still publish the site with the last good prices
         run: |
           # A change to the page alone doesn't need new prices, so it goes live quickly.
-          if [ "${{ github.event_name }}" = push ] && git diff --quiet HEAD~1 -- scripts watch.txt; then
+          if [ "${{ github.event_name }}" = push ] && git diff --quiet HEAD~1 -- scripts watch.txt && [ -d site/data/info ]; then
             echo "Only the page changed: keeping today's prices."
           else
             python3 scripts/update.py
@@ -42,8 +49,15 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/deals.json
+          git add site/data/deals.json data
           git diff --cached --quiet || (git commit -m "Update prices" && git push)
+
+      - name: Keep the game pages for next time
+        if: steps.prices.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: site/data/info
+          key: info-${{ github.run_id }}
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

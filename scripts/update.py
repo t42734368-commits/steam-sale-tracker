@@ -12,6 +12,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import details as game_pages
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "site/data/deals.json"
 EXTRA = ROOT / "watch.txt"
@@ -59,12 +61,12 @@ def best_sellers(limit, on_sale):
     return list(dict.fromkeys(ids)), total
 
 
-def details(ids, **wanted):
+def details(ids, country=COUNTRY, **wanted):
     """What Steam knows about each game."""
     items = {}
     for i in range(0, len(ids), 50):
         query = dict(ids=[{"appid": int(x)} for x in ids[i:i + 50]],
-                     context=dict(language="english", country_code=COUNTRY),
+                     context=dict(language="english", country_code=country),
                      data_request=wanted)
         try:
             res = fetch("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?"
@@ -82,15 +84,23 @@ def alone(option):
     return bool(option.get("packageid") and option.get("final_price_in_cents")) and option.get("included_game_count", 1) <= 1
 
 
-def game(item, options, old, today):
+def choose(item):
+    """The price of the game by itself, or None. Steam's own pick can be a bundle."""
+    best = item.get("best_purchase_option") or {}
+    if alone(best):
+        return best
+    single = [o for o in item.get("purchase_options", []) if alone(o)]
+    named = [o for o in single if o.get("purchase_option_name") == item.get("name")]
+    return min(named or single, key=lambda o: int(o["final_price_in_cents"]), default=None)
+
+
+def game(item, old, today):
     """One tracked game, or None when Steam doesn't sell it on its own."""
     if item.get("success") != 1 or not item.get("name"):
         return None
-    choices = [o for o in options if alone(o)]
     if item.get("is_free"):
         buy = {"final_price_in_cents": 0}
-    elif choices:
-        buy = min(choices, key=lambda o: int(o["final_price_in_cents"]))
+    elif buy := choose(item):
         if not buy.get("formatted_final_price", "").startswith(("C$", "CDN$")):
             sys.exit("Steam didn't answer in Canadian dollars, so nothing was changed.")
     else:
@@ -141,19 +151,20 @@ def main():
     print(f"Found {len(deals)} deals and {len(popular)} best sellers.")
     ids = list(dict.fromkeys(deals + extra + popular + list(known)))[:KEEP]
 
-    items = details(ids, include_assets=True, include_release=True)
-    options = {i: [x["best_purchase_option"]] for i, x in items.items() if x.get("best_purchase_option")}
-    bundled = [i for i, o in options.items() if not alone(o[0])]
-    for i, x in details(bundled, include_all_purchase_options=True).items():
-        options[i] = x.get("purchase_options", [])
+    items = details(ids, **game_pages.WANTED)
 
     games = []
     for i in ids:
-        g = game(items[i], options.get(i, []), known.get(i, {}), today) if i in items else None
+        g = game(items[i], known.get(i, {}), today) if i in items else None
         if g:
             games.append(g)
     if len(games) < max(50, len(known) * 0.7):
         sys.exit(f"Only {len(games)} prices could be read, so nothing was changed.")
+
+    try:
+        game_pages.write(games, items, today, details, choose)
+    except Exception as e:  # prices matter most: publish them even if the extra details fail
+        print(f"::warning::Game pages could not be refreshed: {e!r}")
 
     # When a large share of deals end at the same moment, that is the end of a store-wide sale.
     ends = collections.Counter(g["ends"] for g in games if g.get("ends"))
