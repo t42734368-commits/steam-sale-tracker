@@ -23,11 +23,19 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Get today's prices
         id: prices
         continue-on-error: true # still publish the site with the last good prices
-        run: python3 scripts/update.py
+        run: |
+          # A change to the page alone doesn't need new prices, so it goes live quickly.
+          if [ "${{ github.event_name }}" = push ] && git diff --quiet HEAD~1 -- scripts watch.txt; then
+            echo "Only the page changed: keeping today's prices."
+          else
+            python3 scripts/update.py
+          fi
 
       - name: Save prices
         if: steps.prices.outcome == 'success'
