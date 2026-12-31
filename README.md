@@ -1,6 +1,6 @@
 # Steam sale tracker
 
-A deals page for every game on sale on Steam, plus thousands of best sellers you can search for, in Canadian dollars. It has official banners, a watchlist and price history. GitHub updates the prices once a day.
+A deals page for every game on sale on Steam, plus Steam's other best sellers and free games you can search for, in Canadian dollars. It has official banners, a watchlist and price history. GitHub updates the prices once a day.
 
 ## Set it up
 
