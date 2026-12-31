@@ -1,6 +1,6 @@
 # Steam sale tracker
 
-A deals page for Steam's 200 most popular games on sale, in Canadian dollars, with official banners, a watchlist and price history. GitHub updates the prices once a day.
+A deals page for every game on sale on Steam, plus thousands of best sellers you can search for, in Canadian dollars. It has official banners, a watchlist and price history. GitHub updates the prices once a day.
 
 ## Set it up
 
@@ -12,7 +12,7 @@ The site is then at `https://YOUR-NAME.github.io/steam-sale-tracker/`.
 
 ## Good to know
 
-- **Track another game:** add its Steam link to `watch.txt`. The page gets its price on the update that follows.
+- **Track another game:** most games are already there. For one that isn't, add its Steam link to `watch.txt` and it appears on the update that follows.
 - **Watchlist:** it is saved in your browser, so it is private but doesn't sync between devices.
 - **Banners:** they load from Steam's servers and belong to their publishers. No artwork is stored here.
 - **If an update fails:** the site keeps the last good prices and GitHub marks the run as failed.

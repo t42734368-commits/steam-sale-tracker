@@ -16,14 +16,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "site/data/deals.json"
 EXTRA = ROOT / "watch.txt"
 COUNTRY = "CA"
-TOP = 200          # how many of Steam's most popular deals to follow
-KEEP = 600         # most games to remember in total, so price history survives
-IMAGES = "https://shared.fastly.steamstatic.com/store_item_assets/"
+POPULAR = 4000     # how many best-selling games to include even when they aren't on sale
+FEATURED = 200     # most popular deals: these also get wide artwork for the top of the page
+KEEP = 14000       # most games to remember in total, so price history survives
+FIELDS = ("id", "name", "pct", "was", "now", "ends", "year", "art", "wide", "h")  # the order of each saved row
 
 
 def fetch(url):
     """Get JSON, retrying a few times if Steam is busy."""
-    for wait in (5, 20, 60, None):
+    for wait in (5, 30, 90, 180, None):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (steam-sale-tracker)"})
             with urllib.request.urlopen(req, timeout=40) as r:
@@ -35,40 +36,65 @@ def fetch(url):
             time.sleep(wait)
 
 
-def top_sellers():
-    """App numbers of the most popular games on sale, and how many are on sale in total."""
-    ids, total = [], 0
-    for start in range(0, TOP, 100):
-        page = fetch("https://store.steampowered.com/search/results/?" + urllib.parse.urlencode(dict(
-            query="", start=start, count=100, specials=1, filter="topsellers", category1=998,
-            cc=COUNTRY.lower(), l="english", infinite=1)))
-        ids += re.findall(r'data-ds-appid="(\d+)"', page["results_html"])
+def best_sellers(limit, on_sale):
+    """App numbers of the best-selling games, most popular first, and how many there are."""
+    ids, total, start = [], limit, 0
+    while start < min(limit, total):
+        query = dict(query="", start=start, count=100, filter="topsellers", category1=998,
+                     cc=COUNTRY.lower(), l="english", infinite=1)
+        if on_sale:
+            query["specials"] = 1
+        try:
+            page = fetch("https://store.steampowered.com/search/results/?" + urllib.parse.urlencode(query))
+        except (OSError, ValueError) as e:
+            print(f"stopped the list at {start}: {e}")  # games already known are still updated
+            break
+        found = re.findall(r'data-ds-appid="(\d+)"', page["results_html"])
+        if not found:
+            break
+        ids += found
         total = page.get("total_count") or total
-        time.sleep(1)
+        start += 100
+        time.sleep(1.2)
     return list(dict.fromkeys(ids)), total
 
 
-def details(ids):
-    """Name, price, discount and image links for each game."""
+def details(ids, **wanted):
+    """What Steam knows about each game."""
     items = {}
     for i in range(0, len(ids), 50):
         query = dict(ids=[{"appid": int(x)} for x in ids[i:i + 50]],
                      context=dict(language="english", country_code=COUNTRY),
-                     data_request=dict(include_assets=True, include_release=True))
-        res = fetch("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?"
-                    + urllib.parse.urlencode({"input_json": json.dumps(query)}))
+                     data_request=wanted)
+        try:
+            res = fetch("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?"
+                        + urllib.parse.urlencode({"input_json": json.dumps(query)}))
+        except (OSError, ValueError) as e:
+            print(f"skipped 50 games: {e}")
+            continue
         items.update({str(x["id"]): x for x in res["response"].get("store_items", [])})
-        time.sleep(1)
+        time.sleep(0.6)
     return items
 
 
-def game(item, old, today):
-    """One tracked game, or None when it is free, hidden or only sold in a bundle."""
-    buy = item.get("best_purchase_option") or {}
-    if item.get("success") != 1 or not buy.get("final_price_in_cents") or buy.get("included_game_count", 1) > 1:
+def alone(option):
+    """True when this way to buy the game contains only the game."""
+    return bool(option.get("packageid") and option.get("final_price_in_cents")) and option.get("included_game_count", 1) <= 1
+
+
+def game(item, options, old, today):
+    """One tracked game, or None when Steam doesn't sell it on its own."""
+    if item.get("success") != 1 or not item.get("name"):
         return None
-    if not buy.get("formatted_final_price", "").startswith(("C$", "CDN$")):
-        sys.exit("Steam didn't answer in Canadian dollars, so nothing was changed.")
+    choices = [o for o in options if alone(o)]
+    if item.get("is_free"):
+        buy = {"final_price_in_cents": 0}
+    elif choices:
+        buy = min(choices, key=lambda o: int(o["final_price_in_cents"]))
+        if not buy.get("formatted_final_price", "").startswith(("C$", "CDN$")):
+            sys.exit("Steam didn't answer in Canadian dollars, so nothing was changed.")
+    else:
+        return None
     now = int(buy["final_price_in_cents"])
     was = int(buy.get("original_price_in_cents") or now)
     pct = int(buy.get("discount_pct") or 0)
@@ -83,14 +109,11 @@ def game(item, old, today):
     if released:
         g["year"] = dt.datetime.fromtimestamp(released, dt.timezone.utc).year
 
+    # Image names only: the page adds the address of Steam's image server.
     assets = item.get("assets") or {}
-    if assets.get("asset_url_format"):
-        link = lambda name: IMAGES + assets["asset_url_format"].replace("${FILENAME}", name)
-        if assets.get("header"):
-            g["art"] = link(assets["header"])
-        wide = assets.get("library_hero") or assets.get("main_capsule")
-        if wide:
-            g["wide"] = link(wide)
+    if assets.get("asset_url_format", "").startswith(f"steam/apps/{item['id']}/"):
+        g["art"] = assets.get("header", "")
+        g["wide"] = assets.get("library_hero") or assets.get("main_capsule") or ""
 
     # Price history: a new entry only on the days the price changes.
     history = [h for h in old.get("h", []) if h[0] != today]
@@ -104,26 +127,47 @@ def main():
     clock = dt.datetime.now(dt.timezone.utc)
     today = (clock - dt.timedelta(hours=5)).date().isoformat()  # the Toronto day at the time this runs
     before = json.loads(DATA.read_text("utf-8")) if DATA.exists() else {"games": []}
-    known = {g["id"]: g for g in before["games"]}
+    known = {}
+    for g in before["games"]:
+        g = g if isinstance(g, dict) else dict(zip(FIELDS, g))
+        known[g["id"]] = g
     extra = re.findall(r"^\s*(?:https?://store\.steampowered\.com/app/)?(\d+)", EXTRA.read_text("utf-8"), re.M)
 
-    popular, total = top_sellers()
-    if len(popular) < 50:
-        sys.exit(f"Steam listed only {len(popular)} deals, so nothing was changed.")
-    ids = list(dict.fromkeys(popular + extra + list(known)))[:KEEP]
-    items = details(ids)
-    games = [g for i in ids if i in items and (g := game(items[i], known.get(i, {}), today))]
-    if len(games) < 50:
+    deals, total = best_sellers(100_000, on_sale=True)
+    if len(deals) < 50:
+        sys.exit(f"Steam listed only {len(deals)} deals, so nothing was changed.")
+    popular, _ = best_sellers(POPULAR, on_sale=False)
+    print(f"Found {len(deals)} deals and {len(popular)} best sellers.")
+    ids = list(dict.fromkeys(deals + extra + popular + list(known)))[:KEEP]
+
+    items = details(ids, include_assets=True, include_release=True)
+    options = {i: [x["best_purchase_option"]] for i, x in items.items() if x.get("best_purchase_option")}
+    bundled = [i for i, o in options.items() if not alone(o[0])]
+    for i, x in details(bundled, include_all_purchase_options=True).items():
+        options[i] = x.get("purchase_options", [])
+
+    games = []
+    for i in ids:
+        g = game(items[i], options.get(i, []), known.get(i, {}), today) if i in items else None
+        if g:
+            games.append(g)
+    if len(games) < max(50, len(known) * 0.7):
         sys.exit(f"Only {len(games)} prices could be read, so nothing was changed.")
 
     # When a large share of deals end at the same moment, that is the end of a store-wide sale.
     ends = collections.Counter(g["ends"] for g in games if g.get("ends"))
     common, count = ends.most_common(1)[0] if ends else (0, 0)
     out = dict(date=today, checkedAt=clock.isoformat(timespec="seconds"), totalOnSale=total,
-               saleEnds=common if count > len(games) * 0.3 else 0, games=games)
-    DATA.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf-8")
+               saleEnds=common if count > sum(g["pct"] > 0 for g in games) * 0.3 else 0)
+    rows = []
+    for n, g in enumerate(games):
+        if n >= FEATURED:
+            g.pop("wide", None)
+        rows.append(json.dumps([g.get(f, 0) for f in FIELDS], ensure_ascii=False, separators=(",", ":")))
+    # One game per line keeps each day's change small in the repository.
+    DATA.write_text(json.dumps(out)[:-1] + ',"games":[\n' + ",\n".join(rows) + "\n]}\n", "utf-8")
     print(f"Saved {len(games)} games, {sum(g['pct'] > 0 for g in games)} on sale, "
-          f"{sum('art' in g for g in games)} with banners.")
+          f"{sum(bool(g.get('art')) for g in games)} with banners, {DATA.stat().st_size // 1024} KB.")
 
 
 if __name__ == "__main__":

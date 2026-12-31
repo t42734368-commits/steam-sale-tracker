@@ -88,7 +88,7 @@ h1{font-size:18px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 @media(max-width:560px){#list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.d .art{padding:10px}.d .name{font-size:14px}.d h3{font-size:14px;padding:10px 10px 0}.f{flex-direction:column;align-items:stretch;padding:10px}.d .pb{justify-content:space-between}.d .pc{font-size:16px;padding:0 7px}.d .pr{padding-inline:7px}#tools select{flex:1}}
 </style>
 <main id="all" class="band">
-  <div class="bar"><h2>All tracked deals</h2><p id="count" class="soft" role="status"></p></div>
+  <div class="bar"><h2 id="heading">All deals</h2><p id="count" class="soft" role="status"></p></div>
   <div id="tools">
     <div id="chips" role="group" aria-label="Price"><button data-m="0">Any price</button><button data-m="1000">Under $10</button><button data-m="2000">Under $20</button><button data-m="3000">Under $30</button><button data-m="5000">Under $50</button></div>
     <select id="cut" aria-label="Discount"><option value="0">Any discount</option><option value="50">50% off or more</option><option value="75">75% off or more</option></select>
@@ -101,7 +101,8 @@ h1{font-size:18px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 </div>
 
 <style>
-#watch{padding-block:30px 56px;max-width:none}#add{display:flex;gap:10px;margin:16px 0 10px;max-width:620px}#add input{flex:1}#wlist{display:grid;gap:10px;margin-top:20px}
+#watch{padding-block:30px 56px;max-width:none}#add{display:flex;gap:10px;margin:16px 0 10px;max-width:620px}#add input{flex:1}#sug{display:grid;gap:6px;max-width:620px;margin-bottom:12px}#sug:empty{display:none}#sug button{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 10px 6px 6px;min-height:56px}#sug .art{width:96px;height:45px;border-radius:6px;flex:none}#sug b{flex:1;overflow-wrap:anywhere}#sug .pc{font-size:15px}#sug .pr b{font-size:14px}
+#wlist{display:grid;gap:10px;margin-top:20px}
 .w{display:grid;grid-template-columns:200px minmax(0,1fr) auto auto auto;gap:10px 18px;align-items:center;background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff0f;padding-right:14px}
 .w .art{align-self:stretch;min-height:92px;padding:12px;display:flex;align-items:flex-end}.w .name{font-size:16px}.w .st b{display:block;color:var(--ink);font-size:16px}.w label{font-size:14px;color:var(--soft);display:flex;gap:8px;align-items:center;white-space:nowrap}.w label input{width:100px;background:#0a1119}
 .w.y{box-shadow:inset 0 0 0 1.5px var(--lime)}.hit{color:var(--lime);font-weight:700;display:block}
@@ -111,9 +112,10 @@ h1{font-size:18px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 </style>
 <section id="watch" class="band" hidden>
   <h2>Your watchlist</h2>
-  <form id="add"><input id="link" aria-label="Steam store link or app number" placeholder="Paste a Steam store link" autocomplete="off"><button class="go">Add game</button></form>
+  <form id="add"><input id="link" aria-label="Search for a game to add, or paste its Steam link" placeholder="Search games to add" autocomplete="off"><button class="go">Add game</button></form>
+  <div id="sug"></div>
   <p class="soft">Set a target price and the game is flagged when it drops that low. Your list is saved in this browser only.</p>
-  <div id="none"><h2>Nothing on your list yet</h2><p class="soft">Tap the bookmark on any deal, or paste a Steam store link above for a game that isn't listed.</p><button class="go" data-v="deals">Browse deals</button></div>
+  <div id="none"><h2>Nothing on your list yet</h2><p class="soft">Search for a game above, or tap the bookmark on any deal.</p><button class="go" data-v="deals">Browse deals</button></div>
   <div id="wlist"></div>
 </section>
 <div id="toast" role="status"></div>
@@ -125,10 +127,29 @@ const money=c=>'$'+(Number(c)/100).toFixed(2), url=id=>'https://store.steampower
 const shortDay=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'});
 const store={get(k){try{return localStorage.getItem('steam-'+k)}catch{}},set(k,v){try{localStorage.setItem('steam-'+k,v)}catch{}}};
 const mark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>',cross='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-let data={games:[]}, watch=new Map(), pending=false, max=+store.get('max')||0, shown=40, view='deals', feat='', timer2;
+let data={games:[]}, byId=new Map(), watch=new Map(), pending=false, max=+store.get('max')||0, shown=40, view='deals', feat='', timer2;
 
 const onSale=()=>data.games.filter(g=>g.pct>0);
-const price=id=>data.games.find(g=>g.id===id);
+const price=id=>byId.get(id);
+// Search: ignores accents and punctuation, matches word starts, initials (gta) and 5 for V
+const roman={ii:2,iii:3,iv:4,v:5,vi:6,vii:7,viii:8,ix:9,x:10,xi:11,xii:12,xiii:13,xiv:14,xv:15,xvi:16};
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const digits=s=>s.split(' ').map(w=>roman[w]||w).join(' ');
+function load(d){
+  data=d; d.games=d.games.map(g=>{
+    if(Array.isArray(g)){const[id,name,pct,was,now,ends,year,art,wide,h]=g,at=f=>f?`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}/${f}`:'';g={id,name,pct,was,now,ends,year,art:at(art),wide:at(wide),h}}
+    g.k=plain(g.name); g.n=digits(g.k); g.i=g.n.split(' ').map(w=>/^\d+$/.test(w)?w:w[0]).join(''); return g});
+  byId=new Map(d.games.map(g=>[g.id,g]));
+  const n=Math.floor(d.games.length/100)*100, t=n>=100?`Search ${n.toLocaleString('en-CA')}+ games`:'Search games';
+  $('q').placeholder=t; $('link').placeholder=t+' to add';
+}
+const fits=(k,q)=>k===q?0:k.startsWith(q)?1:q.split(' ').every(w=>(' '+k).includes(' '+w))?2:9;
+function find(text){ // best matches first, then by popularity
+  const q=plain(text); if(!q)return [];
+  const n=digits(q), j=n.replace(/ /g,''), out=[];
+  for(const g of data.games){let s=Math.min(fits(g.k,q),fits(g.n,n)); if(s===9&&j.length>2)s=g.i.startsWith(j)?2:g.n.replace(/ /g,'').includes(j)?3:9; if(s<9)out.push([s,g])}
+  return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+}
 function histText(id){ // h holds [day, price] for each day the price changed
   const g=price(id), h=g?.h||[]; if(!h.length||h[0][0]===data.date)return '';
   const low=h.reduce((a,b)=>b[1]<a[1]?b:a), prev=h.at(-2);
@@ -138,43 +159,42 @@ function histText(id){ // h holds [day, price] for each day the price changed
 const pic=(src,lazy=true)=>String(src||'').startsWith('https://shared.fastly.steamstatic.com/')?`<img src="${esc(src)}" alt="" decoding="async"${lazy?' loading="lazy"':''}>`:'';
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
 const art=id=>{let n=7;for(const c of String(id))n=(n*31+c.charCodeAt(0))>>>0;return `class="art over p${n%5}" style="--h:${(n>>>3)%360}"`};
+const worth=g=>g.pct>0?'Save '+money(g.was-g.now):g.now===0?'Free to play':'Not on sale';
 const title=s=>{const m=String(s).match(/^(.{3,}?)(?::| - )\s*(.+)$/);return `<span class="name">${m?`${esc(m[1])}<small>${esc(m[2])}</small>`:esc(s)}</span>`};
-const block=g=>`<span class="pb">${g.pct>0?`<span class="pc">-${esc(g.pct)}%</span>`:''}<span class="pr">${g.pct>0?`<s>${money(g.was)}</s>`:''}<b>${money(g.now)}</b></span></span>`;
+const block=g=>g.now===0?'<span class="pb"><span class="pr"><b>Free</b></span></span>':`<span class="pb">${g.pct>0?`<span class="pc">-${esc(g.pct)}%</span>`:''}<span class="pr">${g.pct>0?`<s>${money(g.was)}</s>`:''}<b>${money(g.now)}</b></span></span>`;
 const save1=(id,name)=>`<button class="icon" data-w="${esc(id)}" aria-pressed="${watch.has(id)}" title="${watch.has(id)?'Stop watching':'Watch'}" aria-label="Watch ${esc(name)}">${mark}</button>`;
 
 function head(){
   const t=data; if(!t.date)return;
-  const all=onSale(), total=Number(t.totalOnSale)||0;
-  $('status').textContent=`Tracking ${all.length}${total?' of '+total.toLocaleString('en-CA'):''} games on sale, checked ${new Date(t.checkedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\.$/,'')}.`;
+  const all=onSale();
+  $('status').textContent=`${all.length.toLocaleString('en-CA')} games on sale, and ${(t.games.length-all.length).toLocaleString('en-CA')} more you can search for. Checked ${new Date(t.checkedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\.$/,'')}.`;
   const end=t.saleEnds*1000, left=end-Date.now(), n=Math.floor(left/864e5), h=Math.ceil(left/36e5);
   $('ends').textContent=end&&left>0?`Most deals end in ${n>0?n+(n===1?' day':' days'):h+(h===1?' hour':' hours')}`:'';
-  const top=[...all].sort((a,b)=>b.pct-a.pct||(b.was-b.now)-(a.was-a.now)).slice(0,5); if(!top.length)return;
+  const top=all.slice(0,200).sort((a,b)=>b.pct-a.pct||(b.was-b.now)-(a.was-a.now)).slice(0,5); if(!top.length)return;
   const g=top.find(g=>String(g.id)===feat)||top[0], id=String(g.id); feat=id;
   const x=art(id).match(/class="(.+?)" style="(.+?)"/); $('hero').className=x[1].replace(' over',''); $('hero').style.cssText=x[2];
   $('hero').innerHTML=`${pic(g.wide||g.art,false)}${title(g.name)}<p class="meta">Save ${money(g.was-g.now)}${g.year?`, released ${esc(g.year)}`:''}</p><div class="act">${block(g)}<a class="go" href="${url(id)}">View on Steam</a>${save1(id,g.name)}</div>`;
   $('picks').innerHTML=top.map(p=>`<button ${art(p.id)} data-f="${esc(p.id)}" aria-pressed="${String(p.id)===id}" aria-label="${esc(p.name)}, ${esc(p.pct)}% off">${pic(p.art,false)}${title(p.name)}<span>-${esc(p.pct)}%</span></button>`).join('');
 }
 function list(){
-  const q=$('q').value.trim().toLowerCase(), by=$('sort').value, cut=+$('cut').value;
-  let r=onSale().filter(g=>g.name.toLowerCase().includes(q)&&(!max||g.now<max)&&g.pct>=cut);
+  const q=$('q').value.trim(), by=$('sort').value, cut=+$('cut').value;
+  let r=(q?find(q):onSale()).filter(g=>(!max||g.now<max)&&g.pct>=cut);
   if(by!=='rank')r=[...r].sort((a,b)=>by==='pct'?b.pct-a.pct||a.now-b.now:by==='now'?a.now-b.now:by==='new'?(b.year||0)-(a.year||0):a.name.localeCompare(b.name));
   for(const b of $('chips').children)b.setAttribute('aria-pressed',+b.dataset.m===max);
-  $('top').hidden=!!q;
-  $('count').textContent=data.date?(r.length?`${r.length} ${r.length===1?'game':'games'}`:'No games match. Try a higher price or a different search.'):'';
+  $('top').hidden=!!q; $('heading').textContent=q?'Search results':'All deals';
+  $('count').textContent=data.date?(r.length?`${r.length.toLocaleString('en-CA')} ${r.length===1?'game':'games'}`:'No games match. Check the spelling, or clear the price and discount filters.'):'';
   $('more').hidden=r.length<=shown; $('more').textContent=`Show ${Math.min(40,r.length-shown)} more`;
   $('list').innerHTML=r.slice(0,shown).map(g=>{const id=String(g.id);
-    return `<article class="d"><div ${art(id)} aria-hidden="true">${pic(g.art)}${title(g.name)}</div><h3><a href="${url(id)}">${esc(g.name)}</a></h3><div class="f"><span class="soft">${esc(histText(id)||'Save '+money(g.was-g.now))}${g.ends?`<br>Ends ${new Date(g.ends*1000).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`:''}</span>${block(g)}</div>${save1(id,g.name)}</article>`}).join('');
+    return `<article class="d"><div ${art(id)} aria-hidden="true">${pic(g.art)}${title(g.name)}</div><h3><a href="${url(id)}">${esc(g.name)}</a></h3><div class="f"><span class="soft">${esc(histText(id)||worth(g))}${g.ends?`<br>Ends ${new Date(g.ends*1000).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`:''}</span>${block(g)}</div>${save1(id,g.name)}</article>`}).join('');
 }
 function wl(){
   $('n').hidden=!watch.size; $('n').textContent=watch.size; $('none').hidden=!!watch.size;
   if($('wlist').contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){pending=true;return}
   pending=false;
   $('wlist').innerHTML=[...watch].sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([id,w])=>{const g=price(id),t=Number(w.target)||0,hit=g&&t&&g.now<=t;
-    const st=!g?'Not tracked yet':histText(id)||(g.pct>0?'Save '+money(g.was-g.now):'Not on sale');
-    return `<div class="w${hit?' y':''}"><a href="${url(id)}" ${art(id)} aria-label="${esc(g?.name||w.name)}">${pic(g?.art)}${title(g?.name||w.name)}</a><div class="st soft"><b>${esc(g?.name||w.name)}</b>${hit?'<span class="hit">Target reached</span>':''}${esc(st)}${g?'':`. <a href="${edit}" style="color:var(--blue)">Add ${esc(id)} to watch.txt</a>`}</div>${g?block(g):'<span></span>'}<label>Target $<input id="t${esc(id)}" data-t="${esc(id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${t?(t/100).toFixed(2):''}"></label><button class="icon" data-x="${esc(id)}" title="Remove" aria-label="Remove ${esc(w.name)}">${cross}</button></div>`}).join('');
+    const st=!g?'Price not available':histText(id)||worth(g);
+    return `<div class="w${hit?' y':''}"><a href="${url(id)}" ${art(id)} aria-label="${esc(g?.name||w.name)}">${pic(g?.art)}${title(g?.name||w.name)}</a><div class="st soft"><b>${esc(g?.name||w.name)}</b>${hit?'<span class="hit">Target reached</span>':''}${esc(st)}</div>${g?block(g):'<span></span>'}<label>Target $<input id="t${esc(id)}" data-t="${esc(id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${t?(t/100).toFixed(2):''}"></label><button class="icon" data-x="${esc(id)}" title="Remove" aria-label="Remove ${esc(w.name)}">${cross}</button></div>`}).join('');
 }
-// On GitHub Pages the address gives the repository: name.github.io/repo
-const repo=location.hostname.match(/^(.+)\.github\.io$/), edit=repo?`https://github.com/${repo[1]}/${location.pathname.split('/')[1]||location.hostname}/edit/main/watch.txt`:'https://github.com';
 const draw=()=>{head();list();wl()};
 function show(v){view=v;$('deals').hidden=v!=='deals';$('watch').hidden=v!=='watch';for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function note(s,undo){clearTimeout(timer2);$('toast').textContent=s;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=undo;$('toast').append(b)}timer2=setTimeout(()=>$('toast').textContent='',undo?9000:5000)}
@@ -194,12 +214,13 @@ document.addEventListener('click',async e=>{
 });
 $('wlist').addEventListener('change',async e=>{const id=e.target.dataset.t;if(!id)return;const t=Math.max(0,Math.round(parseFloat(e.target.value||0)*100))||0,w={...watch.get(id),target:t};e.target.blur();if(await save(id,w))note(t?`Target for ${w.name} set to ${money(t)}.`:`Target for ${w.name} cleared.`)});
 $('wlist').addEventListener('focusout',()=>setTimeout(()=>pending&&wl()));
-$('add').onsubmit=async e=>{e.preventDefault();const v=$('link').value.trim(),m=v.match(/store\.steampowered\.com\/app\/(\d+)(?:\/([^/?#]+))?/)||v.match(/^(\d{2,8})$/);
-  if(!m)return note('Paste a link to a game page, such as store.steampowered.com/app/1091500.');
-  const id=m[1];if(watch.has(id))return note(`${watch.get(id).name} is already on your list.`);
-  let slug='';try{slug=decodeURIComponent(m[2]||'').replace(/_/g,' ').trim()}catch{}
-  const g=price(id),name=g?.name||slug||'Steam app '+id;
-  if(await save(id,{name,target:0,added:new Date().toISOString()})){$('link').value='';note(g?`Watching ${name}.`:`Watching ${name}. Add it to watch.txt to get its price.`)}};
+const linkId=v=>(v.match(/store\.steampowered\.com\/app\/(\d+)/)||[])[1];
+const choices=()=>{const v=$('link').value.trim(),id=linkId(v);return (id?[price(id)].filter(Boolean):find(v)).filter(g=>!watch.has(g.id)).slice(0,6)};
+const suggest=()=>{$('sug').innerHTML=choices().map(g=>`<button type="button" data-add="${esc(g.id)}"><span ${art(g.id)}>${pic(g.art)}</span><b>${esc(g.name)}</b>${block(g)}</button>`).join('')};
+async function add(id){const g=price(id);$('link').value='';$('sug').textContent='';if(await save(id,{name:g.name,target:0,added:new Date().toISOString()}))note(`Watching ${g.name}. Set a target price below.`);$('link').focus()}
+$('link').addEventListener('input',suggest);
+$('sug').onclick=e=>{const b=e.target.closest('[data-add]');if(b)add(b.dataset.add)};
+$('add').onsubmit=e=>{e.preventDefault();const v=$('link').value.trim(),g=choices()[0];if(g)add(g.id);else if(v)note(linkId(v)?"That game isn't in the tracker, or it's already on your list.":'No new games match that name. Check the spelling.')};
 $('chips').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;max=+b.dataset.m;shown=40;list();store.set('max',max)};
 $('q').addEventListener('input',()=>{shown=40;if(view!=='deals')show('deals');list()});
 for(const i of['sort','cut']){const v=store.get(i);if(v)$(i).value=v;if($(i).selectedIndex<0)$(i).selectedIndex=0;$(i).addEventListener('input',()=>{shown=40;list();store.set(i,$(i).value)})}
@@ -207,7 +228,7 @@ $('more').onclick=()=>{shown+=40;list()};
 
 try{watch=new Map(JSON.parse(store.get('watch')||'[]'))}catch{}
 draw();
-fetch('data/deals.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{data=d;draw()})
+fetch('data/deals.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{load(d);draw();if(view==='watch')suggest()})
   .catch(()=>{$('hero').innerHTML='<span class="name">Prices didn\'t load</span><p class="meta">Check your connection and reload the page.</p>'});
 }
 </script>
