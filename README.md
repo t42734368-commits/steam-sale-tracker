@@ -16,6 +16,7 @@ The site is then at `https://YOUR-NAME.github.io/steam-sale-tracker/`.
 - **Watchlist:** it is saved in your browser, so it is private but doesn't sync between devices.
 - **Banners:** they load from Steam's servers and belong to their publishers. No artwork is stored here.
 - **Game pages:** the most popular games also get player counts, news and prices in other countries. System requirements are added for about 180 more games each day, because Steam limits how fast they can be read.
+- **Past player numbers:** averages from before this site existed come from [Steam Charts](https://steamcharts.com), asked for once per game. About 400 games are added per update until the 1,500 most popular have them.
 - **If an update fails:** the site keeps the last good prices and GitHub marks the run as failed.
 - **Another country:** change `COUNTRY` and the currency check in `scripts/update.py`.
 

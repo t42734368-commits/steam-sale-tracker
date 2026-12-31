@@ -1,22 +1,26 @@
 """Writes one small file per game with everything the game page shows."""
 import collections
 import concurrent.futures
+import datetime as dt
 import html
 import json
 import pathlib
 import re
 import time
 import urllib.request
+import urllib.robotparser
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "site/data/info"        # rebuilt on every price update, so not kept in the repository
 PLAYERS = ROOT / "data/players.json"  # one player count a day, kept so the chart can grow
+PAST = ROOT / "data/past-players.json"  # player numbers from before this site existed, by Steam Charts
 EXTRAS = ROOT / "data/extras.json"    # system requirements and so on, which rarely change
 
 COUNT_PLAYERS = 1500  # most popular games that get a daily player count
 GET_NEWS = 600        # and recent news
 GET_REGIONS = 800     # and prices in other countries
 NEW_EXTRAS = 180      # games per run that get system requirements (Steam limits how fast we may ask)
+NEW_PAST = 400        # games per run that get past player numbers, once each
 KEEP_DAYS = 365
 
 REGIONS = {"US": "United States", "GB": "United Kingdom", "DE": "Germany", "AU": "Australia",
@@ -67,6 +71,42 @@ def save(path, data):
 def player_count(i):
     r = ((quick_json(API + f"ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid={i}") or {}).get("response") or {})
     return r.get("player_count") if r.get("result") == 1 else None
+
+
+def past_players(ids, known, today):
+    """Past average player numbers from steamcharts.com, asked for once per game and slowly."""
+    site = "https://steamcharts.com"
+    robots = urllib.robotparser.RobotFileParser(site + "/robots.txt")
+    try:
+        robots.read()
+    except OSError:
+        return 0
+    recent = (dt.date.fromisoformat(today) - dt.timedelta(days=60)).isoformat()
+    added = failures = 0
+    for i in [i for i in ids if i not in known][:NEW_PAST]:
+        page = f"{site}/app/{i}/chart-data.json"
+        if not robots.can_fetch("steam-sale-tracker", page):
+            print("Steam Charts doesn't allow this, so past player numbers were skipped.")
+            break
+        points = quick_json(page)
+        time.sleep(1.2)
+        if not isinstance(points, list):
+            failures += 1
+            if failures == 5 and not added:
+                print("Steam Charts didn't answer, so past player numbers were skipped.")
+                break
+            continue
+        # Old points are monthly averages. Recent ones come several a day, so they become daily averages.
+        days = collections.defaultdict(list)
+        for when, n in points:
+            if n is not None:
+                days[dt.datetime.fromtimestamp(when / 1000, dt.timezone.utc).date().isoformat()].append(n)
+        daily = [[d, round(sum(v) / len(v))] for d, v in sorted(days.items()) if d < today]
+        old = [p for p in daily if p[0] < recent]
+        step = max(1, len(old) // 200)
+        known[i] = old[::step] + [p for p in daily if p[0] >= recent]
+        added += 1
+    return added
 
 
 def news(i):
@@ -182,6 +222,9 @@ def write(games, items, today, popular, ask, choose):
     for i, n in counts.items():
         history[i] = [h for h in history.get(i, []) if h[0] != today][-KEEP_DAYS:] + [[today, n]]
     save(PLAYERS, history)
+    past = load(PAST)
+    added = past_players(first[:COUNT_PLAYERS], past, today)
+    save(PAST, past)
     headlines = many(news, first[:GET_NEWS])
     more = load(EXTRAS)
     extras(first, more, today)
@@ -216,8 +259,8 @@ def write(games, items, today, popular, ask, choose):
             buys=[[o["purchase_option_name"], int(o["final_price_in_cents"]), int(o.get("discount_pct") or 0),
                    o.get("included_game_count", 1)]
                   for o in x.get("purchase_options", [])[:12] if o.get("final_price_in_cents") and o.get("purchase_option_name")],
-            wide=g.get("wide"), cover=g.get("cover"), players=history.get(i), news=headlines.get(i), abroad=abroad.get(i), alike=alike.get(i), **more.get(i, {}))
+            wide=g.get("wide"), cover=g.get("cover"), players=history.get(i), past=past.get(i), news=headlines.get(i), abroad=abroad.get(i), alike=alike.get(i), **more.get(i, {}))
         info = {k: v for k, v in info.items() if v}
         (OUT / f"{i}.json").write_text(json.dumps(info, ensure_ascii=False, separators=(",", ":")), "utf-8")
     print(f"Wrote {len(ids)} game pages: {len(counts)} with player counts, {len(headlines)} with news, "
-          f"{len(abroad)} with prices abroad, {len(more)} with requirements.")
+          f"{len(abroad)} with prices abroad, {len(past)} with past players ({added} new), {len(more)} with requirements.")
