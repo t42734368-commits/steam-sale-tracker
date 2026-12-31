@@ -162,7 +162,7 @@ def main():
         sys.exit(f"Only {len(games)} prices could be read, so nothing was changed.")
 
     try:
-        game_pages.write(games, items, today, details, choose)
+        game_pages.write(games, items, today, popular, details, choose)
     except Exception as e:  # prices matter most: publish them even if the extra details fail
         print(f"::warning::Game pages could not be refreshed: {e!r}")
 

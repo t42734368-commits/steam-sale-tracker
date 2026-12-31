@@ -166,23 +166,27 @@ def names(people):
     return [p["name"] for p in people or [] if p.get("name")]
 
 
-def write(games, items, today, ask, choose):
+def write(games, items, today, popular, ask, choose):
     ids = [g["id"] for g in games]
+    priced = {g["id"] for g in games if g["now"]}
+    # Best sellers overall come first, on sale or not, for the details that only some games can have.
+    have = set(ids)
+    first = list(dict.fromkeys([i for i in popular if i in have] + ids))
     tag_names = {t["tagid"]: t["name"] for t in quick_json("https://store.steampowered.com/tagdata/populartags/english") or []}
     found = quick_json(API + "IStoreBrowseService/GetStoreCategories/v1/?language=english") or {}
     cat_names = {c["categoryid"]: c["internal_name"] if c["display_name"].startswith("#") else c["display_name"]
                  for c in (found.get("response") or {}).get("categories", [])}
 
     history = load(PLAYERS)
-    counts = many(player_count, ids[:COUNT_PLAYERS])
+    counts = many(player_count, first[:COUNT_PLAYERS])
     for i, n in counts.items():
         history[i] = [h for h in history.get(i, []) if h[0] != today][-KEEP_DAYS:] + [[today, n]]
     save(PLAYERS, history)
-    headlines = many(news, ids[:GET_NEWS])
+    headlines = many(news, first[:GET_NEWS])
     more = load(EXTRAS)
-    extras(ids, more, today)
+    extras(first, more, today)
     save(EXTRAS, more)
-    abroad = regions([g["id"] for g in games[:GET_REGIONS] if g["now"]], ask, choose)
+    abroad = regions([i for i in first if i in priced][:GET_REGIONS], ask, choose)
 
     tags = {i: [t["tagid"] for t in items[i].get("tags", [])] for i in ids}
     alike = similar(games, tags)
