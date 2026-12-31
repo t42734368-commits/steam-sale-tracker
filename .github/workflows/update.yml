@@ -65,6 +65,14 @@ jobs:
           path: site
       - uses: actions/deploy-pages@v5
         id: deploy
+        continue-on-error: true # GitHub sometimes isn't ready yet, so try once more below
+
+      - name: Wait before trying again
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+
+      - uses: actions/deploy-pages@v5
+        if: steps.deploy.outcome == 'failure'
 
       - name: Report a failed price check
         if: steps.prices.outcome == 'failure'
