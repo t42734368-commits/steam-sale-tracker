@@ -16,9 +16,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "site/data/deals.json"
 EXTRA = ROOT / "watch.txt"
 COUNTRY = "CA"
-POPULAR = 4000     # how many best-selling games to include even when they aren't on sale
+POPULAR = 12000    # how many best-selling games to include even when they aren't on sale
 FEATURED = 200     # most popular deals: these also get wide artwork for the top of the page
-KEEP = 14000       # most games to remember in total, so price history survives
+KEEP = 20000       # most games to remember in total, so price history survives
 FIELDS = ("id", "name", "pct", "was", "now", "ends", "year", "art", "wide", "h")  # the order of each saved row
 
 

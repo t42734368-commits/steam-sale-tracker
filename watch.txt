@@ -1,3 +1,3 @@
 # Extra games to track, one Steam store link or app number per line.
-# The site already has every game on sale and 4,000 best sellers, so only add games it can't find.
+# The site already has every game on sale and 12,000 best sellers, so only add games it can't find.
 # Example: https://store.steampowered.com/app/620/Portal_2/
